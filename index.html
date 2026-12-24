@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Pega tracer analyzer</title>
+<meta name="claude:search" content="A tool for reading Pega Tracer files. Open a saved tracer XML or ZIP to see failures, each step in order, what the step changed, a clipboard tree of its pages, and every change to a property's value. Cobalt header, white working area. Also known as a Pega trace viewer or tracer log parser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#10131c,#eceffa);--mut:light-dark(#4d5469,#a9b1c9);--line:light-dark(#d5daea,#2a3150);--ctl:light-dark(#737b94,#7a86b0);--zone:light-dark(#eef2ff,#141a30);--sel:light-dark(#dbe4ff,#24326a);--blue:#1240e0;--link:light-dark(#1240e0,#9db2ff);--bad:light-dark(#b8141f,#ff8d8d);--badbg:light-dark(#fdeaea,#3a1520);--warn:light-dark(#7a4900,#f3bd62)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+header{background:var(--blue);color:#fff;padding:22px 16px}
+h1{font-size:2.2rem;line-height:1.1;margin:0 0 6px;font-weight:650}
+h2{font-size:1.3rem;margin:24px 0 8px;line-height:1.25}
+h3{font-size:1.1rem;margin:0 0 6px;line-height:1.3}
+header p{margin:0;max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.apart{justify-content:space-between}
+header .bar{margin-top:16px}
+.size{display:inline-flex;gap:6px;align-items:center;font-size:.9rem}
+body.on header{padding-block:8px}
+body.on header>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px}
+body.on h1{font-size:1.4rem;margin:0}
+body.on header .bar{margin:0}
+main{padding:0 16px 40px}
+main>section>p,main>section li{max-width:100ch}
+button,select,input[type=text],.file{font:inherit;min-height:44px;border-radius:5px;border:1px solid var(--ctl);background:var(--bg);color:var(--ink);padding:8px 14px}
+button,.file,select{cursor:pointer}
+button[aria-disabled=true]{color:var(--mut);border-style:dashed;cursor:default}
+.file{display:inline-flex;align-items:center;background:#fff;color:#1240e0;border-color:#fff;font-weight:650;position:relative}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+header button{background:transparent;color:#fff;border-color:#fff}
+.chk{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.chk input{width:24px;height:24px}
+.fld{display:flex;flex-direction:column;gap:2px;flex:1 1 200px}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+header :focus-visible,.file:focus-within{outline:3px solid #fff;outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+progress{width:100%;height:10px;accent-color:var(--blue)}
+nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+nav button[aria-selected=true]{border-color:var(--link);font-weight:650;color:var(--link)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));background:var(--zone);margin-top:14px}
+.figs div{padding:12px 16px}
+.figs b{display:block;font-size:1.75rem;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums}
+.figs .hot b{color:var(--bad)}
+.prob{display:block;width:100%;text-align:left;background:var(--badbg);border:0;margin-bottom:6px;padding:10px 14px;overflow-wrap:anywhere}
+.prob.w{background:var(--zone)}
+.mut,small{color:var(--mut);font-size:.9rem}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-weight:650;color:var(--mut);font-size:.9rem}
+th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.end{text-align:right;width:6.5rem}
+th{overflow-wrap:normal}
+.end button.go{white-space:nowrap;overflow-wrap:normal}
+.scroll{overflow-x:auto}
+button.go{background:none;border:0;padding:0;min-height:24px;color:var(--link);text-align:left;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.val{white-space:pre-wrap}
+.was{color:var(--mut)}
+.big{font-size:1.3rem;font-weight:600;margin:20px 0 4px}
+#start li{margin:4px 0}
+body:not(.on) header>div,body:not(.on) main{max-width:40rem;margin:0 auto}
+body:not(.on) main{padding:0 0 40px}
+body:not(.on) header{padding-block:36px}
+@media(max-width:43rem){body:not(.on) main{padding:0 16px 40px}}
+#fname{padding:6px 0 0;color:var(--mut);font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fname:empty{display:none}
+#ask{max-width:62rem;margin:0 auto;padding-top:8px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:12px;margin:12px 0}
+.opt{text-align:left;padding:16px;border-width:2px}
+.opt b{display:block;font-size:1.1rem}
+.opt:hover{background:var(--zone)}
+.opt.on{border-color:var(--link);background:var(--sel)}
+select{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fld select{width:100%}
+.fld{max-width:100%}
+#byf{overflow:hidden;padding:4px;margin:-4px}
+.main{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:650}
+#af{align-items:end;margin:14px 0 4px}
+#ax{margin:0 0 12px}
+#pct{margin:16px 0 6px;font-weight:600}
+#cnt{margin:6px 0 14px}
+.note{background:var(--zone);padding:10px 14px;margin-top:18px}
+#scope{background:var(--zone);padding:8px 14px;margin:8px 0;min-height:60px}
+#scope>div{flex:1 1 20rem;overflow-wrap:anywhere}
+#runs select{margin-left:4px}
+.sub{display:flex;flex-wrap:wrap;gap:4px;padding:0 16px;border-bottom:1px solid var(--line)}
+.sub button,nav button{border:0;border-bottom:4px solid transparent;border-radius:0;background:none}
+.sub button[aria-selected=true]{border-color:var(--link);font-weight:650;color:var(--link)}
+.ti.ctx b,.ti.ctx small{color:var(--mut);font-weight:400}
+.pin{background:var(--sel);padding:10px 14px;margin:0 0 16px;overflow-wrap:anywhere}
+.tools{margin:12px 0}
+#fp{background:var(--zone);padding:12px 14px;margin-bottom:12px;align-items:end}
+.split{display:flex;gap:12px}
+#tree,#detail{height:max(520px,calc(100vh - 17rem));border:1px solid var(--line)}
+#tree{width:36%;flex:none;overflow:auto;resize:horizontal;max-width:75vw}
+#detail{flex:1;display:flex;flex-direction:column}
+.edge{background:var(--zone);padding:8px 14px;font-weight:650;border-bottom:1px solid var(--line)}
+.ti{display:flex;align-items:flex-start;gap:4px;cursor:pointer;border-left:4px solid transparent;padding:6px 10px 6px 0;overflow-wrap:anywhere}
+.ti:hover{background:var(--zone)}
+.ti[aria-selected=true]{background:var(--sel);border-left-color:var(--link)}
+.ti:focus-visible{outline-offset:-3px}
+.tg{width:30px;min-height:26px;flex:none;color:var(--link);text-align:center}
+.nm{flex:1}
+.row{border-bottom:1px solid var(--line)}
+.row b{font-weight:600}
+.row small{display:block}.row .ink{color:var(--ink);font-weight:600}
+.row .st{color:var(--bad);font-weight:650}
+.row .st.w{color:var(--warn)}
+.top{padding:12px 16px;border-bottom:1px solid var(--line)}
+.top h2{margin:0;overflow-wrap:anywhere}
+.top p{margin:4px 0 0}
+.body{flex:1;min-height:0;overflow:auto;container-type:size;padding:14px 16px}
+.body>section{margin-bottom:22px}
+.errbox{background:var(--badbg);color:var(--bad);font-weight:600;padding:10px 14px;margin:0 0 16px;overflow-wrap:anywhere}
+.chg td:first-child{width:38%}.chg td:nth-child(2){width:26%}
+.cb{display:grid;grid-template-columns:minmax(12rem,34%) minmax(0,1fr);gap:14px;margin-top:10px}
+#cbt{border:1px solid var(--line);align-self:start}
+#cbt .ti{padding:4px 8px 4px 0}
+#cbt .grp{font-weight:650}
+#cbp{position:sticky;top:0;align-self:start;max-height:100cqh;overflow:auto}
+#cbp h4{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
+#cbp td:first-child{width:38%}
+#cbp tr.diff td{background:var(--zone)}
+.tag{flex:none;color:var(--warn);font-size:.875rem;font-weight:650}
+.at{flex:none;color:var(--mut);font-size:.875rem}
+summary{cursor:pointer;min-height:30px;font-weight:600}
+input[type=text]{width:100%}
+#pq{max-width:26rem}
+#d-clip>.fld{max-width:26rem}
+#drop{outline:4px dashed transparent;outline-offset:-10px}
+#drop.over{outline-color:var(--link)}
+footer{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;color:var(--mut);font-size:.9rem}
+@container (max-width:20rem){th,.end button.go{white-space:normal;overflow-wrap:anywhere}}
+@container (max-width:34rem){.end{width:auto}.chg td:first-child{width:34%}.chg td:nth-child(2){width:auto}.cb{grid-template-columns:minmax(0,1fr)}#cbt{max-height:20rem;overflow:auto}#cbp{position:static;max-height:none}}
+@media(max-width:860px){.split{flex-direction:column}#tree{width:auto;max-width:none;resize:none;height:auto;max-height:60vh}#detail{height:auto}.body{container-type:inline-size;overflow:visible}}
+@media(forced-colors:active){.ti[aria-selected=true],nav button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
+</style>
+</head>
+<body id="drop">
+<header><div>
+<h1>Pega tracer analyzer</h1>
+<p id="intro">Find out what went wrong in a Pega trace. See problems, follow each step and track when a value changed.</p>
+<div class="bar">
+<label class="file">Choose a trace file<input type="file" id="file" accept=".xml,.zip,.txt"></label>
+<span class="size" role="group" aria-label="Text size"><span aria-hidden="true">Text size</span><button id="smaller" aria-label="Smaller text">A−</button><button id="larger" aria-label="Larger text">A+</button></span>
+</div></div></header>
+<main>
+<div id="fname"></div>
+<div id="say" class="sr" role="status"></div>
+<div id="start">
+<p class="big">Choose a trace file, or drag one here.</p>
+<p class="mut">XML or ZIP saved from Pega Tracer. Your file stays on your computer. Nothing is uploaded.</p>
+<h2>How it works</h2>
+<ol>
+<li>Save a trace from Pega Tracer as XML or ZIP.</li>
+<li>Choose the file here, then pick the whole trace, one rule or one property.</li>
+<li>Start with Problems, or follow the steps in the order they ran.</li>
+</ol>
+<button id="how" aria-expanded="false" aria-controls="v-help">Don’t have a trace file? See how to save one</button>
+</div>
+<div id="err" class="errbox" hidden></div>
+<section id="ask" aria-labelledby="ah" hidden>
+<h2 id="ah">What do you want to see?</h2>
+<div class="opts">
+<button class="opt" data-mode="all"><b>Whole trace</b>Every step, from start to end</button>
+<button class="opt" data-mode="rule" aria-expanded="false" aria-controls="af"><b>One rule or flow</b>Only that rule and what it called</button>
+<button class="opt" data-mode="prop" aria-expanded="false" aria-controls="af"><b>One property</b>Only the steps where its value changed</button>
+</div>
+<form id="af" class="bar" hidden>
+<label class="fld" id="byf" style="flex:0 1 14rem">Search by<select id="by"><option value="p">Property name</option><option value="v">A value it held</option></select></label>
+<label class="fld"><span id="al">Rule or flow name</span><input type="text" id="an" list="names" autocomplete="off" aria-describedby="ax"></label>
+<datalist id="names"></datalist>
+<button class="main">Show</button>
+</form>
+<p class="mut" id="ax" hidden></p>
+<div id="miss"></div>
+<div id="wait"><p id="pct"></p><progress id="prog" max="100" value="0" aria-label="Opening your trace"></progress><p class="mut" id="cnt"></p></div>
+<button id="back" hidden>Back</button> <button id="cancel">Cancel</button>
+<p class="note">A trace can contain personal data or passwords. Check before you share your screen.</p>
+</section>
+<div id="scope" class="bar apart" hidden>
+<div><b id="stext" tabindex="-1"></b> <span id="runs"></span><div class="mut" id="snote"></div></div>
+<span class="bar"><button id="whole">Show whole trace</button><button id="change">Change what’s shown</button></span>
+</div>
+<nav role="tablist" aria-label="Views" id="views" hidden>
+<button role="tab" id="t-find" data-tab="find" aria-controls="v-find">Problems</button>
+<button role="tab" id="t-tree" data-tab="tree" aria-controls="v-tree">Steps</button>
+<button role="tab" id="t-help" data-tab="help" aria-controls="v-help">Help</button>
+</nav>
+<section id="v-find" role="tabpanel" aria-labelledby="t-find" hidden></section>
+<section id="v-tree" role="tabpanel" aria-labelledby="t-tree" hidden>
+<div class="bar tools">
+<button id="fbtn" aria-expanded="false" aria-controls="fp">Filter</button>
+<button id="clear" hidden>Clear filters</button>
+<button id="hl" aria-expanded="true" aria-controls="tree">Hide step list</button>
+<span class="mut" id="keys">Keyboard: use the arrow keys to move and Enter to open.</span>
+</div>
+<div class="bar" id="fp" hidden>
+<label class="fld">Rule, step page, method or status<input type="text" id="q"></label>
+<label class="fld">Type<select id="ft"></select></label>
+<label class="fld">Ruleset<select id="fr"></select></label>
+<label class="chk"><input type="checkbox" id="fb">Problems only</label>
+<label class="chk"><input type="checkbox" id="fc">Search inside pages too</label>
+</div>
+<div class="split"><div id="tree"></div><div id="detail" role="region" aria-label="Selected step"></div></div>
+</section>
+<section id="v-help" role="tabpanel" aria-labelledby="t-help" hidden>
+<h2>How to save a trace</h2>
+<ol>
+<li>In Dev Studio, open Tracer and go to Settings. Select only the event types you need, plus exceptions.</li>
+<li>Limit the rulesets to your own application. Add product rulesets only if you need them.</li>
+<li>Start Tracer just before the action you want to check, and stop it right after.</li>
+<li>Save the trace, then choose the XML or ZIP file here.</li>
+</ol>
+<p>If page values are missing, turn off <b>Abbreviate Events</b> in Tracer settings and record the trace again.</p>
+<h2>Good to know</h2>
+<ul>
+<li><b>Your file stays on your computer.</b> Nothing is uploaded, and nothing in Pega is changed.</li>
+<li><b>Values are shown exactly as recorded.</b> A trace can contain card numbers, passwords or personal data. Check before you share your screen.</li>
+<li><b>Changes appear at the first step that recorded the new value.</b> If the step that made the change was not traced, you see it at the next traced step. Removed values appear under Changes, but not in the One property view.</li>
+<li><b>The clipboard is rebuilt from the trace.</b> Tracer records only the pages each step used. “Last seen at line 61” means the page may have changed since then.</li>
+<li><b>Large files take longer.</b> Traces of 1 GB or more can open, depending on your computer.</li>
+</ul>
+</section>
+<footer>Independent tool. Not affiliated with or endorsed by Pegasystems Inc.</footer>
+</main>
+<script id="core">
+/* Core: no DOM and no network, so test/core.test.js can run it in Node. */
+var TracerCore=(()=>{
+const ATTR=`(?:"[^"]*"|'[^']*'|[^'">])*`;
+const ERROR_TAG=/<(pyStatusValue|pyHTTPResponseCode|pyErrorMessage|PZ__ERROR)(?: [^>]*)?>([^<]+)</g;
+const NAMED={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+const unq=s=>s.indexOf('&')<0?s:s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi,(m,h,d,n)=>{
+  if(n)return NAMED[n.toLowerCase()];const c=h?parseInt(h,16):+d;return c>0&&c<0x110000?String.fromCodePoint(c):''});
+const when=s=>{const m=/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)\.(\d{3})/.exec(s);return m?Date.UTC(m[1],m[2]-1,m[3],m[4],m[5],m[6],m[7]):NaN};
+
+/* end of an element's content, allowing for nested elements of the same name */
+function closeAt(x,tag,from,to){
+  const end='</'+tag+'>',begin='<'+tag;let depth=1,p=from,e;
+  while((e=x.indexOf(end,p))>=0&&e<to){
+    for(let o=x.indexOf(begin,p);o>=0&&o<e;o=x.indexOf(begin,o+1)){
+      if(!/[\s>]/.test(x[o+begin.length]))continue;
+      const g=x.indexOf('>',o);if(x[g-1]!=='/')depth++;
+    }
+    if(--depth===0)return e;p=e+end.length;
+  }
+  return -1;
+}
+/* direct children of a range as [tag, contentStart, contentEnd]; page content is skipped, not parsed */
+function children(x,from,to){
+  const out=[],re=new RegExp(`\\s*<([\\w:.-]+)(${ATTR})>`,'y');out.ok=true;let p=from;
+  while(p<to){
+    re.lastIndex=p;const m=re.exec(x);
+    if(!m){out.ok=!x.slice(p,to).trim();break}
+    const a=re.lastIndex;
+    if(m[2].endsWith('/')){out.push([m[1],a,a]);p=a;continue}
+    const e=closeAt(x,m[1],a,to);if(e<0){out.ok=false;break}
+    out.push([m[1],a,e]);p=e+m[1].length+3;
+  }
+  return out;
+}
+const body=raw=>{const m=new RegExp(`^<TraceEvent${ATTR}>`).exec(raw),e=raw.lastIndexOf('</TraceEvent');return [m?m[0].length:0,e<0?raw.length:e]};
+const text=(x,a,b)=>{const s=x.slice(a,b);return s.startsWith('<![CDATA[')?s.slice(9,s.lastIndexOf(']]>')):unq(s)};
+const escaped=s=>/^\s*(&lt;|<!\[CDATA\[<)(\?xml|pagedata)/.test(s);
+function holdsList(x,p,name){
+  const tag='<'+name+' REPEATINGTYPE',o=x.indexOf(tag,p.a);if(o<0||o>=p.b)return false;
+  return children(x,p.a,p.b).some(([t,a,b])=>t==='pagedata'&&children(x,a,b).some(([t2,a2])=>t2===name&&x.startsWith(tag,x.lastIndexOf('<',a2-1))));
+}
+function split(raw){
+  const [a,b]=body(raw),f=new Map(),parts=[],kids=children(raw,a,b);
+  for(const [t,s,e] of kids){
+    if(t==='OptionalProperties'){for(const [t2,s2,e2] of children(raw,s,e))if(raw.indexOf('<',s2)>=e2&&!f.has(t2))f.set(t2,text(raw,s2,e2))}
+    else{const lt=raw.indexOf('<',s),head=raw.slice(s,Math.min(e,s+60));
+      if(escaped(head)||lt<e&&!head.startsWith('<![CDATA['))parts.push({tag:t,a:s,b:e,esc:escaped(head)});else f.set(t,text(raw,s,e))}
+  }
+  for(const p of parts){const base=p.tag.replace(/Content$/,''),n=f.get(base+'Name');
+    p.named=base!=='ParameterPage'&&!!n&&n!=='=unnamed=';p.label=base==='ParameterPage'?'Param':p.named?unq(n):base;
+    /* a step on a list is named Page.List, but the content recorded is that of Page */
+    const m=p.named&&/^(.+)\.([\w-]+)$/.exec(p.label);if(m&&holdsList(raw,p,m[2]))p.label=m[1]}
+  return {fields:f,parts,ok:kids.ok};
+}
+/* nested page XML -> Map("Page.List(1).Property" -> value) */
+function flatten(x,from,to,root,out=new Map()){
+  const re=new RegExp(`<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|<[!?][^>]*>|<(/?)([\\w:.-]+)(${ATTR})>`,'g');
+  const st=[{tag:'',path:root,pos:0,kids:true,text:'',keys:[]}];let p=from,m;re.lastIndex=from;
+  while((m=re.exec(x))&&m.index<to){
+    const top=st[st.length-1];
+    if(!top.kids&&m.index>p)top.text+=unq(x.slice(p,m.index));
+    p=re.lastIndex;
+    if(m[1]!==undefined){top.text+=m[1];continue}
+    if(!m[3])continue;
+    if(m[2]){
+      let k=st.length-1;while(k>0&&st[k].tag!==m[3])k--;
+      if(k>0){const n=st[k];if(!n.kids&&(n.text!==''||!n.rep))out.set(n.path,n.text,n.keys);st.length=k}
+      continue;
+    }
+    top.kids=true;top.text='';
+    let path,key='';const at=m[4];
+    if(m[3]==='rowdata'){top.pos++;const i=/REPEATINGINDEX="([^"]*)"/.exec(at);key='('+(i&&unq(i[1])||top.pos)+')';path=top.path+key}
+    else if(m[3]==='pagedata'&&st.length===1)path=root;else{key=m[3];path=top.path+'.'+key}
+    const keys=out.tree?key?[...top.keys,key]:top.keys:null;
+    const rep=at.includes('REPEATINGTYPE');
+    if(at.endsWith('/')){if(!rep)out.set(path,'',keys)}
+    else st.push({tag:m[3],path,pos:0,kids:false,text:'',rep,keys});
+  }
+  return out;
+}
+const fields=raw=>split(raw).fields;
+function flattenPart(raw,p,out){
+  if(p.esc){const s=text(raw,p.a,p.b);return flatten(s,0,s.length,p.label,out)}
+  return flatten(raw,p.a,p.b,p.label,out);
+}
+function pages(raw){const out=new Map();for(const p of split(raw).parts)flattenPart(raw,p,out);return out}
+/* the same pages as a tree, as the Pega clipboard shows them: label -> {name, path, props, kids} */
+function trees(raw,only){
+  const out=new Map(),mk=(name,path)=>({name,path,props:new Map(),kids:new Map()});
+  for(const p of split(raw).parts){
+    if(only!==undefined&&p.label!==only)continue;
+    let root=out.get(p.label);if(!root)out.set(p.label,root=mk(p.label,p.label));
+    flattenPart(raw,p,{tree:true,set(path,v,keys){
+      if(!keys.length){if(v.trim())root.props.set('(value)',v);return}
+      let n=root;for(const k of keys.slice(0,-1)){let c=n.kids.get(k);const list=k[0]==='(';if(!c)n.kids.set(k,c=mk(list?n.name+k:k,n.path+(list?k:'.'+k)));n=c}
+      n.props.set(keys[keys.length-1],v)}});
+  }
+  return out;
+}
+/* named pages known at event i in its thread: label -> index of the latest event that recorded the page */
+function pagesAt(events,i){
+  const out=new Map(),done=new Set(),th=events[i].thread;
+  for(let j=i;j>=0;j--){const e=events[j];if(e.thread!==th||!e.pg||done.has(e.pg))continue;done.add(e.pg);for(const l of e.pg.split('\n'))if(!out.has(l))out.set(l,j)}
+  return out;
+}
+/* A short piece cut from a long string keeps the whole long string in memory. This makes a real copy. */
+const copy=s=>s.length<13?s:JSON.parse(JSON.stringify(s));
+function interner(){const m=new Map();return s=>{let c=m.get(s);if(c===undefined){c=copy(s);m.set(c,c)}return c}}
+/* the message behind a failed or warning event */
+function reason(raw,f){
+  const out=new Set();
+  for(const [k,v] of f)if(v.trim()&&/exception|error|message|stack/i.test(k)&&!/^(EventType|EventName)$/.test(k))out.add(v.trim());
+  for(const [k,v] of pages(raw))if(v.trim()&&/PZ__|pxMessage|pyErrorMessage|pyStatusMessage|pzStatusMessage/i.test(k))out.add(v.trim());
+  const t=[...out].join(' | ');return t.length>400?t.slice(0,400)+'…':t;
+}
+
+/* one <TraceEvent> -> one event record */
+function parseEvent(raw,i,keep=copy){
+  const {fields:f,parts,ok}=split(raw),head=raw.slice(0,body(raw)[0]);
+  const at=n=>{const m=new RegExp('\\s'+n+'="([^"]*)"').exec(head);return m?unq(m[1]):''};
+  const g=(...k)=>{for(const x of k)if(f.has(x))return f.get(x);return ''};
+  const ename=g('EventName'),etype=g('EventType'),key=g('EventKey','InstanceName','InteractionQueryParam'),method=g('StepMethod','DBTSQLOperation');
+  const pm=ename.match(/^(.*?)\s+(Begin|Start|End|Fail)$/i)||(/^Data Pages$/i.test(etype)?method.match(/^(Data Page Load) (Begin|End)$/i):null);
+  const type=(pm?pm[1]:etype||ename||'Event').replace(/^When rules$/i,'When');
+  let name=unq(unq((/ GMT/.test(key)&&at('keyname'))||key)),arg='',cls='';
+  /* data page keys end in [param:"value",...]: keep only the parameters that were set */
+  const am=name.match(/^(.*?GMT)\s*\[(.*)\]$/);
+  if(am){name=am[1];arg=[...am[2].matchAll(/([\w.]+):"([^"]*)"/g)].filter(x=>x[2]&&x[2]!=='null').map(x=>x[1]+': '+x[2]).join(', ')}
+  name=name.replace(/\s+#\d{8}T.*GMT$/,'').trim();
+  const cm=name.match(/^([@\w-]+) (\S+)$/);
+  if(cm&&(cm[1].includes('-')||cm[1][0]==='@')){cls=/^RULE-/i.test(cm[1])?'':cm[1];name=cm[2]}
+  const status=g('mStepStatus','WhenStatus'),el=parseFloat(g('Elapsed')),sq=g('Sequence');
+  let bad=/exception/i.test(status)?3:/fail/i.test(status)?2:/warn/i.test(status)?1:0;
+  if(/^exception$/i.test(type)||/^exception$/i.test(etype))bad=3;
+  if(pm&&/fail/i.test(pm[2]))bad=Math.max(bad,2);
+  /* errors held on a page: connectors record them here even when the step status is GOOD */
+  const errs=new Set();
+  for(const m of raw.matchAll(ERROR_TAG)){const v=unq(m[2]).trim();
+    if(!v||m[1]==='pyStatusValue'&&!/^fail/i.test(v)||m[1]==='pyHTTPResponseCode'&&!(+v>=400))continue;
+    errs.add(m[1]==='pyHTTPResponseCode'?'HTTP '+v:v)}
+  for(let o=raw.indexOf('<PZ__>');o>=0;o=raw.indexOf('<PZ__>',o+1)){const v=unq(raw.slice(o,raw.indexOf('</PZ__>',o)).replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim();if(v)errs.add(v)}
+  return {i,line:sq!==''&&!isNaN(sq)?+sq+1:i+1,time:copy(g('DateTime')),at:when(g('DateTime')),thread:keep(g('ThreadName')),inter:keep(g('Interaction')),
+    type:keep(type),name:keep(name||method||ename||type),arg:keep(arg),cls:keep(cls),method:pm&&/^Data Page Load$/i.test(type)?'':keep(unq(method)),
+    page:keep(unq(g('PrimaryPageName','StepPageName','DBTTableName'))),step:keep(g('StepNumber')),status:keep(status),
+    phase:pm?(/begin|start/i.test(pm[2])?1:2):0,el:isNaN(el)?null:el,rs:keep((at('rsname')+' '+at('rsvers')).trim()),rsn:keep(at('rsname')),
+    bad,why:bad?keep(reason(raw,f)):'',errs:[...errs].map(keep),ok,pg:keep([...new Set(parts.filter(p=>p.named).map(p=>p.label))].join('\n'))};
+}
+
+/* ---------- event text ----------
+   Tracer files are very repetitive, so text beyond the first few blocks is kept compressed
+   and unpacked one block at a time when it is needed. */
+const BLOCK=4<<20;
+const pump=(body,how)=>new Response(body.pipeThrough(how));
+class Store{
+  constructor(ram=48<<20){this.ram=ram;this.blocks=[];this.cur=[];this.len=0;this.n=0;this.cache=new Map()}
+  add(raw){this.cur.push(raw);this.len+=raw.length;this.n++}
+  async flush(end){
+    if(!this.cur.length||!end&&this.len<BLOCK)return;
+    const offs=[0];for(const x of this.cur)offs.push(offs[offs.length-1]+x.length);
+    let txt=this.cur.join(''),zip=null;const first=this.n-this.cur.length;this.cur=[];this.len=0;
+    if(this.ram>=txt.length)this.ram-=txt.length;
+    else{zip=new Uint8Array(await pump(new Response(txt).body,new CompressionStream('deflate-raw')).arrayBuffer());txt=null}
+    this.blocks.push({first,offs,txt,zip});
+  }
+  async open(b){
+    if(b.txt!==null)return b.txt;
+    let p=this.cache.get(b);if(p)this.cache.delete(b);
+    else p=pump(new Response(b.zip).body,new DecompressionStream('deflate-raw')).arrayBuffer().then(a=>new TextDecoder('utf-8',{ignoreBOM:true}).decode(a));
+    this.cache.set(b,p);if(this.cache.size>2)this.cache.delete(this.cache.keys().next().value);
+    return p;
+  }
+  async get(i){
+    let lo=0,hi=this.blocks.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(this.blocks[m].first<=i)lo=m;else hi=m-1}
+    const b=this.blocks[lo],k=i-b.first;return (await this.open(b)).slice(b.offs[k],b.offs[k+1]);
+  }
+  /* indexes of the events whose text matches */
+  async search(rx,tick=async()=>{}){
+    const hit=new Set();let at=0;
+    for(const b of this.blocks){const t=await this.open(b);if(rx.test(t))for(let k=0;k<b.offs.length-1;k++)if(rx.test(t.slice(b.offs[k],b.offs[k+1])))hit.add(b.first+k);if(await tick(++at/this.blocks.length)===false)return null}
+    return hit;
+  }
+}
+
+/* ---------- files ---------- */
+async function readXml({stream,total},store,add,progress){
+  const re=new RegExp(`<(/?)TraceEvent(?=[\\s>/])${ATTR}>`,'g'),whole=new RegExp(`</?[\\w:.-]+${ATTR}>|<[!?][^>]*>`,'y');
+  const reader=stream.getReader();
+  let dec=null,got=[],gotLen=0,bytes=0,buf='',scan=0,start=0,depth=0;
+  for(let done=false;!done;){
+    const x=await reader.read();done=x.done;
+    if(!done){
+      const h=x.value;bytes+=h.length;
+      dec||=new TextDecoder(h[0]===255&&h[1]===254?'utf-16le':h[0]===254&&h[1]===255?'utf-16be':'utf-8');
+      const t=dec.decode(h,{stream:true});got.push(t);gotLen+=t.length;
+      if(gotLen<BLOCK)continue;
+    }
+    buf+=got.join('');got=[];gotLen=0;
+    re.lastIndex=scan;let last=scan,m;
+    while(m=re.exec(buf)){
+      last=re.lastIndex;
+      if(m[1]){if(depth&&--depth===0)add(buf.slice(start,last))}
+      else if(m[0].endsWith('/>'))continue;
+      /* a new numbered event while one is still open: the open one was cut short */
+      else if(depth&&/\ssequence="/.test(m[0])){add(buf.slice(start,m.index));depth=1;start=m.index}
+      else if(depth++===0)start=m.index;
+    }
+    /* a tag cut off by the chunk edge is scanned again with the next chunk */
+    const lt=buf.lastIndexOf('<');whole.lastIndex=lt;scan=lt>=last&&!whole.test(buf)?lt:buf.length;
+    const keep=depth?start:scan;await store.flush();buf=buf.slice(keep);scan-=keep;start=0;
+    if(await progress(Math.min(1,bytes/(total||1)))===false){reader.cancel().catch(()=>{});return}
+  }
+}
+async function unzip(blob){
+  const n=Math.min(blob.size,65557),v=new DataView(await blob.slice(blob.size-n).arrayBuffer());
+  let e=n-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw Error('We couldn’t open this ZIP file. It may be incomplete. Save the trace again and retry.');
+  const cnt=v.getUint16(e+10,true),cs=v.getUint32(e+12,true),co=v.getUint32(e+16,true);
+  if(co===0xffffffff)throw Error('This ZIP file is too large to open directly. Extract it, then choose the XML file inside.');
+  const cd=new DataView(await blob.slice(co,co+cs).arrayBuffer()),out=[];
+  for(let i=0,p=0;i<cnt;i++){
+    const flags=cd.getUint16(p+8,true),meth=cd.getUint16(p+10,true),len=cd.getUint32(p+20,true),total=cd.getUint32(p+24,true),nl=cd.getUint16(p+28,true),off=cd.getUint32(p+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(cd.buffer,p+46,nl));p+=46+nl+cd.getUint16(p+30,true)+cd.getUint16(p+32,true);
+    if(!/\.(xml|txt)$/i.test(name))continue;
+    if(flags&1)throw Error('This ZIP file has a password. Extract it, then choose the XML file inside.');
+    if(meth!==0&&meth!==8)throw Error('Your browser can’t read this type of ZIP file. Extract it, then choose the XML file inside.');
+    if(len===0xffffffff)throw Error('This ZIP file is too large to open directly. Extract it, then choose the XML file inside.');
+    const h=new DataView(await blob.slice(off,off+30).arrayBuffer()),s=off+30+h.getUint16(26,true)+h.getUint16(28,true),part=blob.slice(s,s+len);
+    out.push({total,open:()=>meth?part.stream().pipeThrough(new DecompressionStream('deflate-raw')):part.stream()});
+  }
+  return out;
+}
+/* progress(fraction, eventCount, events, tags) may return false to stop */
+async function read(blob,progress=async()=>{},ram){
+  const events=[],store=new Store(ram),keep=interner(),sig=new Uint8Array(await blob.slice(0,2).arrayBuffer());
+  const files=sig[0]===80&&sig[1]===75?await unzip(blob):[{total:blob.size,open:()=>blob.stream()}];let go=true;
+  const tags=new Set(),labels=new Set();
+  /* property names for suggestions, from the first event of each page and every 25th after that */
+  const learn=(raw,e)=>{if(labels.has(e.pg)&&e.i%25)return;labels.add(e.pg);for(const p of split(raw).parts)if(!p.esc)for(const m of raw.slice(p.a,p.b).matchAll(/<([A-Za-z][\w-]*)/g))if(m[1]!=='pagedata'&&m[1]!=='rowdata'&&!tags.has(m[1]))tags.add(copy(m[1]))};
+  const add=raw=>{const e=parseEvent(raw,events.length,keep);events.push(e);store.add(raw);learn(raw,e)};
+  for(let i=0;i<files.length&&go;i++)await readXml({stream:files[i].open(),total:files[i].total},store,add,async f=>(go=await progress((i+f)/files.length,events.length,events,tags)!==false));
+  await store.flush(true);
+  if(go&&!events.length)throw Error('This doesn’t look like a Pega trace. Choose the XML or ZIP file you saved from Tracer.');
+  return {events,store,tags,malformed:events.filter(e=>!e.ok).length};
+}
+
+/* ---------- pairing begin and end events into a call tree ---------- */
+function pair(events){
+  const stacks=new Map(),seen=new Set(),nodes=[],roots=[];
+  const note=(e,n)=>{for(const m of e.errs){const k=e.thread+'|'+e.inter+'|'+m;if(!seen.has(k)){seen.add(k);(n.errs||=[]).push(m)}}};
+  for(const e of events){
+    const sk=e.thread+'|'+e.inter;let st=stacks.get(sk);if(!st)stacks.set(sk,st=[]);
+    if(e.phase===2){
+      let k=-1;
+      for(let j=st.length-1;j>=0;j--){const b=st[j].b;if(b.type!==e.type||b.step!==e.step)continue;if(b.name===e.name){k=j;break}if(k<0)k=j}
+      if(k>=0){const n=st[k];n.e=e;n.dur=e.el??(e.at>=n.b.at?e.at-n.b.at:null);n.bad=Math.max(n.bad,e.bad);e.node=n;st.length=k;note(e,n);continue}
+    }
+    const par=st[st.length-1]||null,n={id:nodes.length,b:e,e:null,kids:[],par,dur:e.el,bad:e.bad,depth:par?par.depth+1:0};
+    e.node=n;nodes.push(n);(par?par.kids:roots).push(n);if(e.phase===1)st.push(n);note(e,n);
+  }
+  for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];n.sub=n.bad>=2;let s=0;
+    for(const c of n.kids){if(c.sub)n.sub=n.kidBad=true;s+=c.dur||0}
+    n.own=n.dur==null?null:Math.max(0,n.dur-s)}
+  return {nodes,roots};
+}
+
+/* ---------- value history ---------- */
+const escXml=q=>q.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const lit=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const hash=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return (b>>>0)*4294967296+(a>>>0)+':'+s.length};
+/* What to compare to tell whether a page can hold a new value: only the named property where possible,
+   otherwise (lists of values, escaped or CDATA content) the whole page. null means the property is not there. */
+function signature(x,p,tagRx){
+  if(!tagRx||p.esc)return hash(x);
+  const got=[];for(const m of x.matchAll(tagRx)){if(m[1].includes('REPEATINGTYPE')||x.startsWith('<![CDATA[',m.index+m[0].length))return hash(x);got.push(m[2])}
+  return got.length?hash(got.join('\0')):null;
+}
+/* rows go into out; tick(fraction) runs now and then and may return false to stop */
+async function history(events,store,q,byVal,out,tick=async()=>{},max=1000){
+  const ql=q.toLowerCase(),leaf=q.split('.').pop().replace(/\(.*$/,''),any=new RegExp(lit(byVal?escXml(q):leaf),'i');
+  /* a value sits between tags, so names that look like it are skipped without reading the page */
+  const inText=new RegExp('>[^<]*?'+lit(escXml(q)),'i'),rx=byVal?{test:x=>inText.test(x)||x.includes('<![CDATA[')&&any.test(x)}:any;
+  const tagRx=byVal?null:new RegExp('<'+lit(leaf)+'((?: [^>]*)?)>([^<]*)','gi');
+  const seen=new Map(),lastPage=new Map(),nb=store.blocks.length;let at=0;out.seen=seen;
+  for(const b of store.blocks){
+    const t=await store.open(b);if(await tick(at++/nb)===false)return;
+    if(!rx.test(t))continue;
+    for(let i=0;i<b.offs.length-1;i++){
+      const raw=t.slice(b.offs[i],b.offs[i+1]);if(!rx.test(raw))continue;
+      const e=events[b.first+i];
+      for(const p of split(raw).parts){
+        const x=raw.slice(p.a,p.b);if(!rx.test(x))continue;
+        const pk=copy(e.thread+'|'+p.label),h=signature(x,p,tagRx);
+        if(h===null||lastPage.get(pk)===h)continue; /* unchanged page: nothing new to find */
+        lastPage.set(pk,h);
+        for(const [k,v] of flattenPart(raw,p,new Map())){
+          const kl=k.toLowerCase();
+          if(byVal?!v.toLowerCase().includes(ql):!(kl===ql||kl.endsWith('.'+ql)||kl.replace(/\([^)]*\)/g,'').endsWith('.'+ql)))continue;
+          const id=e.thread+'|'+k;if(seen.has(id)&&(byVal||seen.get(id)===v))continue;
+          const val=copy(v);out.push({k:copy(k),v:val,o:seen.get(id),e});seen.set(copy(id),val);if(out.length>=max){out.more=true;return}
+        }
+      }
+      if(i%200===199&&await tick(at/nb)===false)return;
+    }
+  }
+}
+
+return {read,parseEvent,pair,fields,pages,trees,pagesAt,flatten,history,escXml,lit};
+})();
+</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const C=TracerCore;
+const ms=v=>v==null?'':v>=1000?(v/1000).toFixed(2)+' s':(v<10&&v%1?v.toFixed(1):Math.round(v))+' ms';
+const cut=(s,n)=>s.length>n?s.slice(0,n)+'…':s;
+const many=(n,one,more=one+'s')=>n.toLocaleString()+' '+(n===1?one:more);
+const tick=()=>new Promise(r=>setTimeout(r));
+/* tells screen readers the result of an action */
+let sayT;const say=t=>{clearTimeout(sayT);$('say').textContent='';sayT=setTimeout(()=>$('say').textContent=t,60)};
+let store=null,hits=null,hitKey='',detRun=0,treeRun=0;
+let E=[],N=[],roots=[],open=new Set(),sel=null,limit=400,loadRun=0,shown=null,stepAt=null;
+
+/* ---------- opening a file ---------- */
+const start=on=>{$('start').hidden=!on;$('intro').hidden=!on;document.body.classList.toggle('on',!on)};
+function hideAll(){for(const i of['ask','scope','views','err'])$(i).hidden=true;for(const v of document.querySelectorAll('main>[role=tabpanel]'))v.hidden=true;$('how').setAttribute('aria-expanded',false)}
+function reset(){
+  loadRun++;applyRun++;detRun++;treeRun++;E=[];N=[];roots=[];store=hits=null;hitKey='';cb=null;cbSel=cbAt='';cbOpen.clear();cbShut.clear();open.clear();sel=stepAt=shown=view=want=null;scope=null;ready=false;limit=400;
+  names.clear();tags=new Set();seenTo=0;found1.clear();clearFilters();$('by').value='p';$('fname').textContent='';hideAll();
+}
+async function load(blob,name){
+  reset();const run=loadRun;start(false);$('fname').textContent=name;$('fname').title=name;
+  $('back').hidden=true;$('prog').value=0;wait('Opening your trace… 0%');$('cnt').textContent='';question('');$('ask').querySelector('[data-mode=all]').focus();say('Opening your trace. What do you want to see?');
+  try{
+    const r=await C.read(blob,async(f,n,ev,tg)=>{if(run!==loadRun)return false;tags=tg;for(;seenTo<n;seenTo++)names.add(ev[seenTo].name);
+      $('prog').value=f*100;wait(`Opening your trace… ${Math.round(f*100)}%`);$('cnt').textContent=`${many(n,'line')} read.${blob.size>5e6?' Large files can take a few minutes.':''}`;await tick()});
+    if(run!==loadRun)return;
+    E=r.events;store=r.store;tags=r.tags;({nodes:N,roots}=C.pair(E));for(const e of E)names.add(e.name);
+    const opt=(id,all,vals)=>$(id).innerHTML=`<option value="">${all}</option>`+[...new Set(vals)].filter(Boolean).sort().map(v=>`<option>${esc(v)}</option>`).join('');
+    opt('ft','All types',E.map(e=>e.type));opt('fr','All rulesets',E.map(e=>e.rsn));
+    for(const n of roots.slice(0,20))open.add(n.id);
+    $('fname').textContent=`${name}, recorded ${when(E[0])}`+(r.malformed?`. ${many(r.malformed,'line')} could not be read fully, so some details may be missing.`:'');
+    ready=true;$('cancel').hidden=true;$('back').hidden=false;if(want)apply(want);else{wait('Your trace is ready. Choose what to see.');$('cnt').textContent=many(E.length,'line')+' read.';$('prog').hidden=true;say('Your trace is ready. Choose what to see.')}
+  }catch(x){if(run!==loadRun)return;reset();start(true);$('err').textContent=x.message;$('err').hidden=false;say(x.message)}
+}
+const when=e=>{const m=/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/.exec(e.time);return m?`${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m[2]-1]} ${m[1]}, ${m[4]}:${m[5]}:${m[6]} GMT`:'at an unknown time'};
+
+/* ---------- what to show: the whole trace, one rule or one property ----------
+   The file is read once. A view only decides which steps are listed, so switching never reads it again. */
+let want=null,ready=false,view=null,scope=null,mode='',names=new Set(),tags=new Set(),seenTo=0,applyRun=0;
+const found1=new Map();
+const inView=n=>!view||view.inc.has(n.id);
+/* steps, actions and inline conditions belong to the rule around them */
+const isRule=n=>!/^(step|action|data pages)$/i.test(n.b.type)&&!(n.b.type==='When'&&n.b.method&&n.b.method!=='When Rule Evaluation');
+function wait(t){$('wait').hidden=!t;$('prog').hidden=!t;$('pct').textContent=t}
+/* opens the question; m is the choice to start from */
+function question(m,name=''){
+  hideAll();$('ask').hidden=false;$('miss').innerHTML='';$('ax').hidden=true;$('an').value=name;pickMode(m);
+  $('cancel').hidden=ready;if(ready){wait('');$('back').hidden=false}
+}
+function pickMode(m){
+  mode=m;for(const b of document.querySelectorAll('.opt')){const on=b.dataset.mode===m;b.classList.toggle('on',on);if(b.dataset.mode!=='all')b.setAttribute('aria-expanded',on)}
+  $('af').hidden=m!=='rule'&&m!=='prop';$('byf').hidden=m!=='prop';$('al').textContent=m==='rule'?'Rule or flow name':$('by').value==='v'?'Value':'Property name';
+  $('ax').hidden=$('af').hidden;$('ax').textContent=m==='rule'?'Start typing to see names from this trace.':$('by').value==='v'?'Type all or part of the value.':'For example: Amount, or pyWorkPage.Items(1).Amount';suggest();
+}
+function suggest(){const q=$('an').value.trim().toLowerCase(),src=mode==='rule'?names:mode==='prop'&&$('by').value==='p'?tags:[],l=[];if(q)for(const x of src)if(x.toLowerCase().includes(q)&&l.push(x)>=30)break;$('names').innerHTML=l.map(x=>`<option value="${esc(x)}"></option>`).join('')}
+function choose(w){
+  want=w;if(ready)return apply(w);
+  $('miss').innerHTML=`<p><b>${w.type==='all'?'The whole trace':`“${esc(w.name)}”`} will open when the file is ready.</b></p>`;say('Your choice will open when the file is ready.');
+}
+async function apply(w){
+  const run=++applyRun,first=!scope;want=null;let v=null;
+  if(w.type==='rule'){const r=runsOf(w.name);if(!r.length)return miss(w);v=ruleView(r,w)}
+  if(w.type==='prop'){const out=await search(w,run);if(run!==applyRun)return;if(!out.length)return miss(w);v=propView(out,w)}
+  scope=w;view=v;limit=400;clearFilters();$('fp').hidden=true;$('fbtn').setAttribute('aria-expanded',false);
+  if(!sel||!inView(sel)||v&&!v.hit.has(sel.id)){const l=v?v.list:N,n=w.type==='prop'?l[0]:l.find(n=>n.bad>=2&&!n.kidBad)||l.find(n=>n.errs)||l[0];if(n)reveal(n)}
+  const at=document.querySelector('[role=tab][data-tab][aria-selected=true]')?.dataset.tab;
+  hideAll();$('scope').hidden=$('views').hidden=false;bar();problemsTab();tree();tab(w.type!=='all'?'tree':first?'find':at||'find');detail(false);
+  $('stext').focus({preventScroll:true});say($('stext').textContent);$('tree').querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});
+}
+function runsOf(name){
+  const l=name.trim().toLowerCase(),same=n=>n.b.name.toLowerCase()===l;let r=N.filter(n=>same(n)&&isRule(n));if(!r.length)r=N.filter(same);
+  const s=new Set(r);return r.filter(n=>{for(let p=n.par;p;p=p.par)if(s.has(p))return false;return true});
+}
+/* hit: steps in the view. inc also has the rules that led to them, which are listed in grey */
+function makeView(nodes,rows){
+  const hit=new Set(nodes.map(n=>n.id)),inc=new Set(hit),list=[...hit].sort((a,b)=>a-b).map(i=>N[i]);
+  for(const n of nodes)for(let p=n.par;p&&!(inc.has(p.id)&&open.has(p.id));p=p.par){inc.add(p.id);open.add(p.id)}
+  return {hit,inc,list,rows};
+}
+function ruleView(r,w){
+  w.runs=r.length;w.name=r[0].b.name;const all=[];
+  for(const top of w.run==null?r:[r[w.run]]){open.add(top.id);const st=[top];while(st.length){const n=st.pop();all.push(n);for(const k of n.kids)st.push(k)}}
+  return makeView(all,null);
+}
+function propView(out,w){
+  const rows=new Map();for(const r of out){const l=rows.get(r.e.node.id);l?l.push(r):rows.set(r.e.node.id,[r])}
+  if(w.by!=='v'&&out[0].k.toLowerCase().endsWith(w.name.toLowerCase()))w.name=out[0].k.slice(-w.name.length);
+  w.paths=out.seen.size;w.more=out.more;w.changes=out.length-out.seen.size;return makeView([...rows.keys()].map(i=>N[i]),rows);
+}
+async function search(w,run){
+  const key=(w.by||'p')+w.name.toLowerCase();if(found1.has(key))return found1.get(key);
+  const out=[],prog=t=>{if($('ask').hidden)$('stext').textContent=t;else{wait(t);$('prog').value=parseInt(t.split('… ')[1])||0}};let t=performance.now();$('cnt').textContent='';
+  await C.history(E,store,w.name,w.by==='v',out,async f=>{if(performance.now()-t>60){if(run===applyRun)prog(`Searching… ${Math.round(f*100)}%`);await tick();t=performance.now()}return run===applyRun});
+  if(run===applyRun)found1.set(key,out);return out;
+}
+function miss(w){
+  question(w.type,w.name);if(w.type==='prop'){$('by').value=w.by||'p';pickMode('prop')}
+  const l=w.name.trim().toLowerCase(),near=w.by==='v'?[]:[...(w.type==='rule'?names:tags)].filter(x=>{const y=x.toLowerCase();return y.includes(l)||y.length>3&&l.includes(y)||l.length>4&&y.startsWith(l.slice(0,5))}).slice(0,6);
+  $('miss').innerHTML=`<p><b>No results for “${esc(w.name)}”.</b> ${near.length?'Did you mean one of these?':w.type==='rule'?'Check the spelling, or choose Whole trace.':'Check the spelling. If the trace has no page data, see Help.'}</p>${near.length?`<div class="bar">${near.map(x=>`<button data-try="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}`;
+  $('an').focus();say(`No results for ${w.name}.`);
+}
+function bar(){
+  const w=scope,part=!!view,out=part?problems().concat(pageErrors()).filter(n=>!view.hit.has(n.id)).length:0;
+  $('stext').textContent=!part?`Showing the whole trace: ${many(N.length,'step')}`:`Showing ${w.type==='rule'?w.name:w.by==='v'?`value “${cut(w.name,80)}”`:w.name}: ${view.list.length.toLocaleString()} of ${many(N.length,'step')}`;
+  $('runs').innerHTML=w.type==='rule'&&w.runs>1?`<label>This rule ran ${w.runs.toLocaleString()} times. Show <select id="run"><option value="">all runs</option>${Array.from({length:Math.min(w.runs,200)},(_,i)=>`<option value="${i}" ${w.run===i?'selected':''}>run ${i+1}</option>`).join('')}</select></label>`:'';
+  $('snote').innerHTML=[out?`${many(out,'problem')} ${out===1?'is':'are'} outside this view.`:'',w.type!=='prop'?'':w.by==='v'?'These are the steps where a property first held this value.':`${many(w.changes,'change')}${w.paths>1?` across ${w.paths} properties with this name`:''}. If the step that changed a value was not traced, the change shows at the next traced step.`,w.more?'Only the first 1,000 results are shown. Use a fuller name to narrow them.':''].filter(Boolean).map(esc).join(' ');
+  $('whole').hidden=!part;
+}
+function reveal(n){for(let p=n.par;p;p=p.par)open.add(p.id);sel=n;stepAt=n.id}
+
+/* ---------- problems ---------- */
+const kind=n=>n.b.type+(n.b.step?' '+n.b.step:'');
+const label=n=>`${n.b.name} (${kind(n)})`;
+const problems=()=>N.filter(n=>n.bad>=2&&!n.kidBad);
+const pageErrors=()=>N.filter(n=>n.errs&&!(n.bad>=2&&!n.kidBad));
+const reason=n=>n.e?.why||n.b.why||'';
+const total=()=>roots.reduce((s,n)=>s+(n.dur||0),0);
+function problemsTab(){
+  const here=n=>!view||view.hit.has(n.id),p=problems().filter(here),g=pageErrors().filter(here),w=N.filter(n=>n.bad===1&&here(n)),f=p.length+g.length;
+  $('t-find').textContent=`Problems (${f.toLocaleString()})`;
+  const pr=(n,c='',t)=>`<button class="prob ${c}" data-node="${n.id}"><b>${esc(label(n))}</b><br>${esc(t||reason(n)||n.b.status||n.e?.status||'The trace has no message for this')}<br><small>Line ${n.b.line}${n.b.page?', page '+esc(n.b.page):''}${n.b.rs?', '+esc(n.b.rs):''}</small></button>`;
+  const figs=[[(view?view.list:N).length.toLocaleString(),'Steps'],[p.length,'Failed steps',p.length],[g.length,'Errors on pages',g.length],[w.length,'Warnings']];if(!view)figs.push([ms(total())||'0 ms','Total time']);
+  $('v-find').innerHTML=`<div class="figs">${figs.map(([a,b,h])=>`<div class="${h?'hot':''}"><b>${a}</b>${b}</div>`).join('')}</div>
+  <h2>${p.length?`Start here: ${esc(p[0].b.name)} failed`:g.length?`Start here: ${esc(g[0].b.name)} has an error on a page`:view?'No problems in this view':'No problems found in this trace'}</h2>
+  ${p.length?'<p class="mut">Select a problem to open that step. Rules that failed only because a rule inside them failed are not listed.</p>':g.length?'<p class="mut">No step failed, but an error was recorded on a page.</p>':'<p>If the result was still wrong, choose <b>Change what’s shown</b>, then <b>One property</b>, to see where its value changed.</p>'}
+  ${p.slice(0,50).map(n=>pr(n)).join('')}${p.length>50?`<p>${p.length-50} more. In Steps, use Filter and Problems only to see them all.</p>`:''}
+  ${g.length?`${p.length?'<h2>Errors on pages</h2>':''}<p class="mut">Each error is shown at the first step that recorded it. The step just before usually caused it.</p>${g.slice(0,30).map(n=>pr(n,p.length?'w':'',n.errs.join(' | '))).join('')}`:''}
+  ${w.length?`<h2>Warnings</h2>${w.slice(0,20).map(n=>pr(n,'w')).join('')}`:''}`;
+}
+
+/* ---------- step list ---------- */
+/* a row inside a rule leads with what it does; it names its rule only when that rule is not the row above it */
+const inner=n=>/^(step|action)$/i.test(n.b.type)||n.b.type==='When'&&!isRule(n);
+const does=n=>{const b=n.b,m=b.method&&b.method!==b.name?cut(b.method,120):'';return b.type==='When'?'Check: '+m:kind(n)+(m?': '+m:'')};
+const away=(n,flat)=>{const p=n.par;return flat||!p||p.b.name!==n.b.name||view&&!inView(p)};
+const clock=e=>e.time?', '+esc(e.time.replace(/^\d{8}T(\d\d)(\d\d)(\d\d)/,'$1:$2:$3')):'';
+const edge=(t,e)=>`<div class="edge">${t}: line ${e.line}${clock(e)}</div>`;
+function tree(){
+  if(!store){$('tree').innerHTML='';return}
+  const q=$('q').value.trim().toLowerCase(),ft=$('ft').value,fr=$('fr').value,fb=$('fb').checked,fc=$('fc').checked,on=!!(q||ft||fr||fb);
+  $('clear').hidden=!on;$('fbtn').textContent=on?'Filter (on)':'Filter';const base=view?view.list:N,kidsOf=n=>view?n.kids.filter(inView):n.kids;
+  const rows=[],deep=q&&fc;
+  if(deep&&hitKey!==q){findText(q);return}
+  if(on){for(const n of base){const b=n.b;
+      if(ft&&b.type!==ft||fr&&b.rsn!==fr||fb&&!n.bad&&!n.errs)continue;
+      if(q&&![b.name,b.cls,b.arg,b.page,b.method,b.status,n.e?.status,b.step].some(x=>x&&x.toLowerCase().includes(q))&&!(deep&&(hits.has(b.i)||n.e&&hits.has(n.e.i))))continue;
+      rows.push(n)}}
+  else{const st=roots.filter(inView).reverse();while(st.length){const n=st.pop();rows.push(n);if(open.has(n.id)){const k=kidsOf(n);for(let i=k.length-1;i>=0;i--)st.push(k[i])}}}
+  shown=on?rows:null;
+  if(sel){const i=rows.indexOf(sel);if(i>=limit)limit=i+200}
+  const had=$('tree').contains(document.activeElement),list=rows.slice(0,limit),f=list.find(n=>n.id===stepAt)||list.find(n=>n===sel)||list[0];
+  $('tree').innerHTML=(on?`<div class="edge">${rows.length?many(rows.length,'matching step')+', in trace order':'No matching steps'}</div>`:view?'':edge('Trace starts',E[0]))+
+  (list.length?`<div role="tree" aria-label="Steps in the order they ran">${list.map(n=>{const o=open.has(n.id),b=n.b,s=['','Warning','Failed','Exception'][n.bad],more=!on&&kidsOf(n).length,ctx=view&&!view.hit.has(n.id),word=s||(n.errs?'Error on a page':n.sub?'Failed inside':'');
+    return `<div class="ti row${ctx?' ctx':''}" role="treeitem" data-id="${n.id}" aria-level="${on?1:n.depth+1}" ${more?`aria-expanded="${o}"`:''} aria-selected="${n===sel}" tabindex="${n===f?0:-1}" style="padding-left:${on?0:Math.min(n.depth,16)*16}px"><span class="tg" aria-hidden="true">${more?o?'▾':'▸':''}</span><span class="nm"><b>${esc(inner(n)?does(n):b.name)}</b><small>${inner(n)?away(n,on)?'In '+esc(b.name)+', line ':'Line ':esc(kind(n))+(b.method&&b.method!==b.name?': '+esc(cut(b.method,120)):'')+(b.arg?' ['+esc(cut(b.arg,120))+']':'')+', line '}${b.line}${n.dur==null?'':', '+ms(n.dur)}${word?` <span class="st${n.bad===1&&!n.sub?' w':''}">⚠ ${word}</span>`:''}${ctx?' (led here)':''}</small>${changeRows(n)}</span></div>`}).join('')}</div>`:'')+
+  (rows.length>limit?`<button id="more" style="margin:10px">Show ${Math.min(400,rows.length-limit)} more of ${(rows.length-limit).toLocaleString()}</button>`:on||view?'':edge('Trace ends',E[E.length-1]));
+  if(had)$('tree').querySelector('[tabindex="0"]')?.focus({preventScroll:true});
+}
+/* in the property view each row says what happened to the value */
+const changeText=r=>scope.by==='v'?`${r.k} is ${cut(r.v,200)}`:`${scope.paths>1?r.k+': ':''}${r.o===undefined?'First recorded as '+(cut(r.v,200)||'empty'):`Was ${cut(r.o,200)||'empty'}, now ${cut(r.v,200)||'empty'}`}`;
+function changeRows(n){const l=view?.rows?.get(n.id);return l?l.slice(0,3).map(r=>`<small class="ink">${esc(changeText(r))}</small>`).join('')+(l.length>3?`<small>and ${l.length-3} more</small>`:''):''}
+/* page content is compressed, so it is searched in the background and the list is drawn when that ends */
+async function findText(q){
+  const run=++treeRun;$('tree').innerHTML='<p>Searching inside pages…</p>';
+  const h=await store.search(new RegExp(C.lit(C.escXml(q)),'i'),async f=>{if(run===treeRun)$('tree').innerHTML=`<p>Searching inside pages… ${Math.round(f*100)}%</p>`;await tick();return run===treeRun});
+  if(!h||run!==treeRun)return;hits=h;hitKey=q;tree();sayShown();
+}
+const sayShown=()=>{if(shown)say(many(shown.length,'matching step'))};
+function toggleStep(id){stepAt=id;open.has(id)?open.delete(id):open.add(id);tree()}
+function pick(n){reveal(n);tree();detail();const r=$('tree').querySelector('[aria-selected=true]');r?.scrollIntoView({block:'nearest'})}
+/* Previous and Next follow what is listed: the filter, the view or the whole trace. Ids run in trace order. */
+const order=()=>shown||(view?view.list:N);
+const near=(o,d)=>{if(o===N)return N[sel.id+d];if(d>0)return o.find(n=>n.id>sel.id);for(let i=o.length-1;i>=0;i--)if(o[i].id<sel.id)return o[i]};
+function move(d){const n=near(order(),d);if(n)pick(n)}
+
+/* ---------- selected step ---------- */
+/* The clipboard follows the selected step. The chosen page and the expanded pages are kept from step to step. */
+let cb=null,cbSel='',cbAt='',cbRun=0;const cbOpen=new Set(),cbShut=new Set(),CAP=300,FEW=50;let part='chg';
+const GROUPS=['User Pages','Data Pages','Parameters','System Pages'];
+const group=l=>l==='Param'?2:/^(D_|Declare_)/i.test(l)?1:/^(pxRequestor|pxThread|pxProcess|Application|AccessGroup|OperatorID|OrgDivision|Org|OrgUnit|pzWarnings)$/i.test(l)?3:0;
+const under=(k,l)=>k===l||k.startsWith(l+'.')||k.startsWith(l+'(');
+async function detail(tell=true){
+  const run=++detRun,n=sel;if(!n){$('detail').innerHTML='<p>Select a step to see its details.</p>';return}
+  const b=n.b,e=n.e,last=e||b,rb=await store.get(b.i),re=e?await store.get(e.i):'';if(run!==detRun)return;
+  const T1=C.trees(rb),T2=e?C.trees(re):new Map(),A=C.pages(rb),B=e?C.pages(re):new Map(),pages=new Map();
+  for(const [l,i] of C.pagesAt(E,last.i))pages.set(l,{label:l,i,root:null});
+  for(const [T,i] of [[T1,b.i],[T2,last.i]])for(const [l,root] of T){const p=pages.get(l);if(!p||p.i<=i)pages.set(l,{label:l,i,root,own:true})}
+  /* a step can record an embedded page on its own: put it under the page it belongs to */
+  for(const p of [...pages.values()].sort((x,y)=>x.label.length-y.label.length)){const top=[...pages.values()].find(t=>t!==p&&!t.in&&under(p.label,t.label));if(top){p.in=top;(top.embs||=[]).push(p)}}
+  /* compare only the pages recorded both when the step began and when it ended; was: null means not there before, now: null means removed */
+  const both=[...T1.keys()].filter(l=>T2.has(l)),mine=k=>both.some(l=>under(k,l)),diff=new Map();
+  for(const [k,v] of B)if(mine(k)&&A.get(k)!==v)diff.set(k,{was:A.has(k)?A.get(k):null,now:v});
+  for(const [k,v] of A)if(mine(k)&&!B.has(k))diff.set(k,{was:v,now:null});
+  const marks=new Set();for(const k of diff.keys())for(let i=0;i<k.length;i++)if(k[i]==='.'||k[i]==='(')marks.add(k.slice(0,i));
+  cb={pages:[...pages.values()].filter(p=>!p.in).sort((x,y)=>group(x.label)-group(y.label)||x.label.localeCompare(y.label)),diff,marks};
+  const f=C.fields(rb);if(e)for(const [k,v] of C.fields(re))if(!f.get(k))f.set(k,v);
+  const bad=[...new Set([n.bad?reason(n):'',...(n.errs||[])])].filter(Boolean).join(' | ');
+  const kv=[['Message',bad.length>300?bad:''],['Class',b.cls],['Parameters',b.arg],['Step page',b.page],['Method',b.method],['Status',last.status||b.status],['Ruleset',b.rs],['Total time',ms(n.dur)],['Own time',ms(n.own)],['Thread',b.thread],['Interaction',b.inter],['Time',b.time],['Lines',b.line+(e?' to '+e.line:'')]].filter(x=>x[1]!==''&&x[1]!=null);
+  const trail=[];for(let p=n.par;p;p=p.par)trail.unshift(p);
+  const o=order(),at=o===N?n.id:o.indexOf(n),facts=t=>`<table><tbody>${t.map(([k,v])=>`<tr><th scope="row" style="width:30%">${esc(k)}</th><td class="val">${esc(cut(String(v),5000))}</td></tr>`).join('')}</tbody></table>`;
+  const box=$('detail'),had=box.contains(document.activeElement)?document.activeElement.id:null;
+  box.innerHTML=`<div class="top"><div class="bar apart"><h2 id="dh" tabindex="-1">${esc(b.name)}</h2><span class="bar"><button id="prev" aria-disabled="${!near(o,-1)}">← Previous step</button><button id="next" aria-disabled="${!near(o,1)}">Next step →</button></span></div>
+  <p>${esc(kind(n))}${b.method&&b.method!==b.name?': '+esc(cut(b.method,200)):''}</p>
+  <p class="mut">${at<0?'This step led to the ones shown.':`Step ${(at+1).toLocaleString()} of ${o.length.toLocaleString()}${o===N?'':' shown'}.`} Line ${b.line}${e?' to '+e.line:''}.${trail.length?` Called by ${trail.slice(-4).map(p=>`<button class="go" data-node="${p.id}">${esc(p.b.name)}${p.b.step?' '+esc(p.b.step):''}</button>`).join(' › ')}`:''}</p>${bad?`<p class="errbox">⚠ ${esc(cut(bad,300))}</p>`:''}</div>
+  <div class="sub" role="tablist" aria-label="About this step">${[['chg',`Changes (${diff.size.toLocaleString()})`],['clip','Clipboard']].map(([k,t])=>`<button role="tab" id="s-${k}" data-part="${k}" aria-controls="d-${k}">${t}</button>`).join('')}</div>
+  <div class="body"><section id="d-clip" role="tabpanel" aria-labelledby="s-clip">${cb.pages.length?'<label class="fld">Find a property or value in these pages<input type="text" id="pq"></label><div class="cb"><div id="cbt"></div><div id="cbp" role="region" aria-label="Properties of the selected page"></div></div>':'<p>The trace has no page data up to this step. To include it, turn off Abbreviate Events in Tracer settings and record the trace again.</p>'}</section>
+  <section id="d-chg" role="tabpanel" aria-labelledby="s-chg">${view?.rows?.get(n.id)?`<p class="pin"><b>${esc(scope.by==='v'?'Value found here':scope.name+' in this step')}</b><br>${view.rows.get(n.id).slice(0,20).map(r=>esc(changeText(r))).join('<br>')}</p>`:''}<div id="chg"></div>
+  <details><summary>More about this step</summary>${facts(kv)}<h3 style="margin-top:14px">All event fields</h3>${facts([...f].filter(x=>x[1]))}</details></section></div>`;
+  showPart(part);
+  changes(false,both.length);
+  if(had!==null)($(had)||$('dh')).focus({preventScroll:true});
+  if(tell)say(`${b.name}, ${kind(n)}, ${at<0?'':`step ${at+1} of ${o.length}. `}${bad?'Has a problem. ':''}${diff.size?many(diff.size,'value')+' changed.':'No values changed.'}`);
+  if(!cb.pages.length)return;
+  if(!pageOf(cbSel)){const own=cb.pages.filter(p=>p.own);cbSel=pageOf(b.page)?b.page:(own.find(p=>p.label!=='Param')||own[0]||cb.pages[0]).label;openTo(cbSel)}
+  await clip();
+}
+const word=v=>v===''?'<span class="mut">Empty</span>':esc(cut(v,3000));
+const track=k=>`<button class="go" data-prop="${esc(k)}" aria-label="See all changes to ${esc(k)}">See all changes</button>`;
+function changes(all,compared=true){
+  const d=[...cb.diff],n=all?500:FEW;
+  $('chg').innerHTML=d.length?`<table class="chg"><thead><tr><th scope="col">Property</th><th scope="col">Was</th><th scope="col">Now</th><th scope="col" class="end"><span class="sr">Changes in the whole trace</span></th></tr></thead><tbody>${d.slice(0,n).map(([k,x])=>`<tr><td><button class="go" data-page="${esc(parent(k))}">${esc(k)}</button></td><td class="val was">${x.was===null?'Not set':word(x.was)}</td><td class="val"><b>${x.now===null?'Removed':word(x.now)}</b></td><td class="end">${track(k)}</td></tr>`).join('')}</tbody></table>${d.length>n?all?`<p class="mut">Showing the first 500 of ${d.length.toLocaleString()}.</p>`:`<button id="allchg" style="margin-top:10px">Show all ${d.length.toLocaleString()} changes</button>`:''}`
+    :`<p>${compared?'This step didn’t change any values.':'Tracer didn’t record a page both before and after this step, so changes can’t be shown.'}</p>`;
+}
+
+/* ---------- clipboard ---------- */
+const parent=k=>k.slice(0,Math.max(k.lastIndexOf('.'),k.endsWith(')')?k.lastIndexOf('('):0));
+const pageOf=k=>cb.pages.filter(p=>under(k,p.label)).sort((a,b)=>b.label.length-a.label.length)[0];
+async function rootOf(p){
+  if(p.ready)return p.root;
+  const load=async x=>x.root||=C.trees(await store.get(x.i),x.label).get(x.label),root=await load(p);root.src=p;
+  for(const x of (p.embs||[]).sort((a,b)=>a.i-b.i)){
+    /* an older copy adds nothing, because the page around it was recorded later */
+    if(x.i<p.i||x.i===p.i&&nodeAt(root,x.label).path===x.label)continue;
+    const e=await load(x),keys=x.label.slice(p.label.length).match(/\([^)]*\)|\.[^.(]+/g)||[];let n=root;
+    keys.forEach((k,j)=>{const list=k[0]==='(',id=list?k:k.slice(1),name=list?n.name+k:id;let c=n.kids.get(id);
+      if(j===keys.length-1){e.name=name;e.src=x;n.kids.set(id,e)}
+      else{if(!c)n.kids.set(id,c={name,path:n.path+k,props:new Map(),kids:new Map()});n=c}});
+  }
+  p.ready=true;return root;
+}
+/* the page at a path, or its nearest parent when this step does not have it */
+function nodeAt(n,path,seen){for(;;){if(n.src&&seen)seen.src=n.src;let c=null;for(const k of n.kids.values())if(under(path,k.path)){c=k;break}if(!c)return n;n=c}}
+const isList=n=>n.kids.size>0&&[...n.kids.keys()].every(k=>k[0]==='(');
+async function clip(focus=false){
+  const run=++cbRun,at=cb;for(const p of at.pages)if(p.label===pageOf(cbSel).label||cbOpen.has(p.label))await rootOf(p);
+  if(run!==cbRun||at!==cb)return;
+  const from={},n=nodeAt(pageOf(cbSel).root,cbSel,from),items=[];
+  const row=(x,d,p=x.src)=>{const o=cbOpen.has(x.path),more=!x.kids||x.kids.size;
+    items.push({k:x.path,name:x.name,d,o:more?o:null,line:p&&!p.own?E[p.i].line:0,diff:at.marks.has(x.path)});
+    if(o&&x.kids){const c=[...x.kids.values()];for(const y of c.slice(0,CAP))row(y,d+1);if(c.length>CAP)items.push({note:`${c.length-CAP} more. Use the search box to reach them.`})}};
+  GROUPS.forEach((g,i)=>{const ps=at.pages.filter(p=>group(p.label)===i);if(!ps.length)return;const o=!cbShut.has(g);
+    items.push({k:'group:'+g,name:`${g} (${ps.length})`,d:1,o,grp:true});if(o)for(const p of ps)row(p.root||{name:p.label,path:p.label,kids:null},2,p)});
+  const had=focus||$('cbt').contains(document.activeElement),f=items.find(x=>x.k===(focus?n.path:cbAt))||items.find(x=>x.k===n.path)||items[0];cbAt=f.k;
+  const top=$('cbt').scrollTop;
+  $('cbt').innerHTML=`<div role="tree" aria-label="Clipboard pages">${items.map(x=>x.note?`<div class="mut" style="padding:4px 34px">${x.note}</div>`:`<div class="ti${x.grp?' grp':''}" role="treeitem" data-k="${esc(x.k)}" aria-level="${x.d}" ${x.o===null?'':`aria-expanded="${x.o}"`} aria-selected="${x.k===n.path}" tabindex="${x===f?0:-1}" style="padding-left:${Math.min(x.d-1,12)*14}px"><span class="tg" aria-hidden="true">${x.o===null?'':x.o?'▾':'▸'}</span><span class="nm">${esc(x.name)}</span>${x.line?`<span class="at">last seen at line ${x.line}</span>`:''}${x.diff?'<span class="tag">changed</span>':''}</div>`).join('')}</div>`;
+  $('cbt').scrollTop=top;
+  if(had){const t=$('cbt').querySelector('[tabindex="0"]');t.focus({preventScroll:!focus});if(focus)t.scrollIntoView({block:'nearest'})}
+  if($('pq').value.trim())return found();
+  const p=from.src,pr=[...n.props].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})),ks=[...n.kids.values()],cls=n.props.get('pxObjClass'),about=cls?'Class '+esc(cls)+'.':isList(n)?`List with ${many(ks.length,'entry','entries')}.`:'';
+  $('cbp').innerHTML=`<h4>${esc(n.path)}</h4><p class="mut" style="margin:2px 0 8px">${about}${p.own?'':` This step didn’t use this page. Last seen at <button class="go" data-node="${E[p.i].node.id}">line ${E[p.i].line}</button>.`}</p>`+
+    (pr.length||ks.length?`<table>${HEADS}<tbody>${pr.map(([k,v])=>line(k[0]==='('?n.path+k:n.path+'.'+k,v,k)).join('')}${ks.slice(0,CAP).map(k=>`<tr><td><button class="go" data-page="${esc(k.path)}">${esc(k.name)}</button></td><td class="mut">${isList(k)?'List, '+many(k.kids.size,'entry','entries'):'Embedded page'}</td><td></td></tr>`).join('')}</tbody></table>`:'<p>This page is empty.</p>');
+  if(focus){$('cbp').scrollTop=0;say(`${n.path}, ${many(pr.length,'property','properties')}`)}
+}
+const HEADS='<thead><tr><th scope="col">Property</th><th scope="col">Value</th><th scope="col" class="end"><span class="sr">Changes in the whole trace</span></th></tr></thead>';
+/* one property row; name is left out in search results, which show the full path */
+function line(k,v,name){
+  const x=cb.diff.get(k);
+  return `<tr class="${x?'diff':''}"><td>${name?esc(name):`<button class="go" data-page="${esc(parent(k))}">${esc(k)}</button>`}</td><td class="val">${word(v)}${x?`<div class="was">Was ${x.was===null?'not set':word(x.was)}</div>`:''}</td><td class="end">${track(k)}</td></tr>`;
+}
+/* find across every page in the clipboard */
+async function found(){
+  const run=++cbRun,at=cb,q=$('pq').value.trim().toLowerCase(),out=[];
+  if(!q)return clip();
+  $('cbp').innerHTML='<p>Searching…</p>';
+  const visit=n=>{for(const [k,v] of n.props){const path=n.path+(k[0]==='('?k:'.'+k);if(path.toLowerCase().includes(q)||v.toLowerCase().includes(q))out.push([path,v])}for(const k of n.kids.values())visit(k)};
+  for(const p of at.pages){const r=await rootOf(p);if(run!==cbRun||at!==cb)return;visit(r)}
+  const t=many(out.length,'property','properties')+' found';say(t);
+  $('cbp').innerHTML=`<h4>${t}</h4>`+(out.length?`<table>${HEADS}<tbody>${out.slice(0,500).map(([k,v])=>line(k,v)).join('')}</tbody></table>`:'')+(out.length>500?'<p class="mut">Showing the first 500. Type more to narrow the list.</p>':'');
+}
+function openTo(path){const l=pageOf(path).label;for(let i=l.length;i<=path.length;i++)if(i===path.length||path[i]==='.'||path[i]==='(')cbOpen.add(path.slice(0,i))}
+function goPage(path){showPart('clip');cbSel=path;cbShut.delete(GROUPS[group(pageOf(path).label)]);openTo(path);$('pq').value='';clip(true)}
+function togglePage(k){cbAt=k;const g=k.startsWith('group:'),s=g?cbShut:cbOpen,id=g?k.slice(6):k;s.has(id)?s.delete(id):s.add(id);clip()}
+
+/* ---------- controls ---------- */
+const tabs=[...document.querySelectorAll('#views [role=tab]')];
+function showPart(k){part=k;for(const b of $('detail').querySelectorAll('[data-part]')){const on=b.dataset.part===k;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;$('d-'+b.dataset.part).hidden=!on}}
+function tab(t){for(const b of tabs){const on=b.dataset.tab===t;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;$('v-'+b.dataset.tab).hidden=!on}}
+document.addEventListener('keydown',e=>{const l=e.target.closest?.('[role=tablist]');if(!l)return;const b=[...l.children],i=b.indexOf(e.target),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:b.length-1}[e.key];if(n===undefined||i<0)return;e.preventDefault();const t=b[(n+b.length)%b.length];t.dataset.tab?tab(t.dataset.tab):showPart(t.dataset.part);t.focus()});
+function clearFilters(){for(const i of['q','ft','fr'])$(i).value='';$('fb').checked=$('fc').checked=false}
+const narrow=()=>matchMedia('(max-width:860px)').matches;
+function goNode(id){
+  if(view&&!inView(N[id])){view=null;scope={type:'all'};bar();problemsTab()}
+  clearFilters();tab('tree');pick(N[id]);const r=$('tree').querySelector('[aria-selected=true]');r?.scrollIntoView({block:'center'});$('detail').setAttribute('tabindex','-1');$('detail').focus({preventScroll:!narrow()})}
+/* both lists use the standard tree keys */
+function treeKeys(e,toggle,act){
+  const it=e.target.closest('[role=treeitem]');if(!it||e.ctrlKey||e.altKey||e.metaKey)return;
+  const all=[...it.parentNode.querySelectorAll('[role=treeitem]')],i=all.indexOf(it),lv=x=>+x.getAttribute('aria-level'),ex=it.getAttribute('aria-expanded');let to=null;
+  switch(e.key){
+    case'ArrowDown':to=all[i+1];break;case'ArrowUp':to=all[i-1];break;case'Home':to=all[0];break;case'End':to=all[all.length-1];break;
+    case'ArrowRight':if(ex==='false')toggle(it);else if(ex==='true')to=all[i+1];break;
+    case'ArrowLeft':if(ex==='true')toggle(it);else for(let j=i-1;j>=0;j--)if(lv(all[j])<lv(it)){to=all[j];break}break;
+    case'Enter':case' ':act(it);break;default:return}
+  e.preventDefault();
+  if(to){it.tabIndex=-1;to.tabIndex=0;to.focus();if(to.dataset.id)stepAt=+to.dataset.id;else cbAt=to.dataset.k}
+}
+const actStep=it=>{pick(N[+it.dataset.id]);if(narrow())$('detail').scrollIntoView()};
+const actPage=it=>it.dataset.k.startsWith('group:')?togglePage(it.dataset.k):goPage(it.dataset.k);
+document.addEventListener('keydown',e=>{if($('tree').contains(e.target))treeKeys(e,it=>toggleStep(+it.dataset.id),actStep);else if(e.target.closest('#cbt'))treeKeys(e,it=>togglePage(it.dataset.k),actPage)});
+document.addEventListener('click',ev=>{
+  const it=ev.target.closest('[role=treeitem]');
+  if(it){const arrow=ev.target.closest('.tg')&&it.hasAttribute('aria-expanded');
+    if(it.dataset.id)arrow?toggleStep(+it.dataset.id):actStep(it);else arrow?togglePage(it.dataset.k):actPage(it);return}
+  const t=ev.target.closest('[data-tab],[data-node],[data-prop],[data-page],[data-part],[data-mode],[data-try],button');if(!t)return;
+  if(t.dataset.tab)tab(t.dataset.tab);
+  else if(t.dataset.part)showPart(t.dataset.part);
+  else if(t.dataset.mode)t.dataset.mode==='all'?(pickMode('all'),choose({type:'all'})):(pickMode(t.dataset.mode),$('an').focus());
+  else if(t.dataset.try)choose({type:mode,name:t.dataset.try});
+  else if(t.dataset.node)goNode(+t.dataset.node);
+  else if(t.dataset.prop)apply({type:'prop',name:t.dataset.prop});
+  else if(t.dataset.page!==undefined)goPage(t.dataset.page);
+  else if(t.id==='more'){const k=limit;limit+=400;tree();$('tree').querySelectorAll('[role=treeitem]')[k]?.focus()}
+  else if(t.id==='prev'||t.id==='next')move(t.id==='next'?1:-1);
+  else if(t.id==='allchg'){changes(true);$('chg').querySelectorAll('tbody tr')[FEW].querySelector('button').focus()}
+});
+$('fbtn').onclick=()=>{const h=$('fp').hidden=!$('fp').hidden;$('fbtn').setAttribute('aria-expanded',!h);if(!h)$('q').focus()};
+$('hl').onclick=()=>{const h=$('tree').hidden=!$('tree').hidden;$('hl').setAttribute('aria-expanded',!h);$('hl').textContent=h?'Show step list':'Hide step list'};
+let deb;const refilter=()=>{clearTimeout(deb);deb=setTimeout(()=>{limit=400;tree();sayShown();detail(false)},250)};
+for(const i of['q','ft','fr','fb','fc'])$(i).addEventListener('input',refilter);
+$('clear').onclick=()=>{clearFilters();tree();detail(false);$('fbtn').focus();say('Filters cleared')};
+let pdeb;$('detail').addEventListener('input',e=>{if(e.target.id==='pq'){clearTimeout(pdeb);pdeb=setTimeout(found,200)}});
+$('af').addEventListener('submit',e=>{e.preventDefault();const v=$('an').value.trim();if(!v){$('miss').innerHTML='<p><b>Type a name first.</b></p>';say('Type a name first.');$('an').focus();return}choose({type:mode,name:v,by:mode==='prop'?$('by').value:undefined})});
+$('an').addEventListener('input',suggest);$('by').addEventListener('change',()=>pickMode('prop'));
+$('whole').onclick=()=>apply({type:'all'});
+$('change').onclick=()=>{const s=scope;if(!s)return;question(s.type,s.name||'');if(s.by){$('by').value=s.by;pickMode('prop')}$('back').hidden=false;document.querySelector('.opt.on').focus()};
+/* Back returns to what was showing. Cancel gives up the file or stops a search. */
+$('back').onclick=()=>{applyRun++;if(scope)apply(scope);else{reset();start(true);$('file').focus()}};
+$('cancel').onclick=()=>{reset();start(true);$('file').focus();say('Cancelled')};
+$('scope').addEventListener('change',e=>{if(e.target.id==='run'){const v=e.target.value;apply({type:'rule',name:scope.name,run:v===''?null:+v}).then(()=>$('run')?.focus())}});
+$('how').onclick=()=>{const h=$('v-help').hidden=!$('v-help').hidden;$('how').setAttribute('aria-expanded',!h);if(!h)$('v-help').scrollIntoView({block:'nearest'})};
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f,f.name);e.target.value=''});
+for(const n of['dragenter','dragover'])addEventListener(n,e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over')});
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');const f=e.dataTransfer.files[0];if(f)load(f,f.name)});
+/* text size, remembered where the browser allows it */
+const SIZES=[87.5,100,112.5,125,150,175,200];let size=100;
+function setSize(d){const i=SIZES.indexOf(size)+d;if(!(i in SIZES))return say(d>0?'Largest text size':'Smallest text size');size=SIZES[i];document.documentElement.style.fontSize=size+'%';try{localStorage.setItem('textSize',size)}catch{}if(d)say(`Text size ${size}%`)}
+try{const s=+localStorage.getItem('textSize');if(SIZES.includes(s))size=s}catch{}setSize(0);
+$('smaller').onclick=()=>setSize(-1);$('larger').onclick=()=>setSize(1);
+}
+</script>
+</body>
+</html>
