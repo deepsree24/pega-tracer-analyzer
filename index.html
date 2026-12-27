@@ -137,6 +137,33 @@ footer{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;color:v
 @container (max-width:34rem){.end{width:auto}.chg td:first-child{width:34%}.chg td:nth-child(2){width:auto}.cb{grid-template-columns:minmax(0,1fr)}#cbt{max-height:20rem;overflow:auto}#cbp{position:static;max-height:none}}
 @media(max-width:860px){.split{flex-direction:column}#tree{width:auto;max-width:none;resize:none;height:auto;max-height:60vh}#detail{height:auto}.body{container-type:inline-size;overflow:visible}}
 @media(forced-colors:active){.ti[aria-selected=true],nav button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
+/* visual refresh */
+:root{--hero:linear-gradient(125deg,#0b1a6b,#1240e0 60%,#5b2ed6)}
+header{background:var(--hero)}
+body:not(.on) header{padding-block:56px}
+body:not(.on) h1{font-size:clamp(2.2rem,6vw,3.4rem);letter-spacing:-.02em}
+button,select,input[type=text],.file{border-radius:10px}
+.sub button,nav button{border-radius:0}
+.zone{border:2px dashed var(--ctl);border-radius:16px;background:var(--zone);text-align:center;padding:28px 16px;margin-top:24px}
+.zone .big{margin-top:0}
+#drop.over .zone{border-color:var(--link);background:var(--sel)}
+.figs{gap:10px;background:none}
+.figs div{background:var(--zone);border-radius:12px;border-top:4px solid var(--link)}
+.figs .hot{background:var(--badbg);border-top-color:var(--bad)}
+.opt{border-radius:14px}
+.prob{border-radius:10px;border-left:5px solid var(--bad)}
+.prob.w{border-left-color:var(--warn)}
+#tree,#detail{border-radius:12px}
+.row .st{background:var(--badbg);border-radius:99px;padding:0 8px}
+button,.file,.opt{transition:background-color .15s,border-color .15s}
+.main:hover{filter:brightness(1.15)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+body:not(.on) header .file{display:none}
+header{position:relative}
+header .size{position:absolute;top:10px;right:12px;gap:4px;font-size:.75rem}
+header .size button{min-height:28px;min-width:32px;padding:2px 6px;border-radius:6px;font-size:.75rem}
+body.on header{padding-right:11rem}
+@media(max-width:43rem){body.on header{padding:44px 16px 8px}}
 </style>
 </head>
 <body id="drop">
@@ -151,8 +178,12 @@ footer{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;color:v
 <div id="fname"></div>
 <div id="say" class="sr" role="status"></div>
 <div id="start">
-<p class="big">Choose a trace file, or drag one here.</p>
+<div class="zone">
+<p class="big">Drag your trace file here</p>
 <p class="mut">XML or ZIP saved from Pega Tracer. Your file stays on your computer. Nothing is uploaded.</p>
+<p><button id="pick" class="main">Choose a trace file</button></p>
+<p class="mut">No trace file? <button id="sample" class="go">Try a sample trace</button></p>
+</div>
 <h2>How it works</h2>
 <ol>
 <li>Save a trace from Pega Tracer as XML or ZIP.</li>
@@ -873,8 +904,8 @@ $('an').addEventListener('input',suggest);$('by').addEventListener('change',()=>
 $('whole').onclick=()=>apply({type:'all'});
 $('change').onclick=()=>{const s=scope;if(!s)return;question(s.type,s.name||'');if(s.by){$('by').value=s.by;pickMode('prop')}$('back').hidden=false;document.querySelector('.opt.on').focus()};
 /* Back returns to what was showing. Cancel gives up the file or stops a search. */
-$('back').onclick=()=>{applyRun++;if(scope)apply(scope);else{reset();start(true);$('file').focus()}};
-$('cancel').onclick=()=>{reset();start(true);$('file').focus();say('Cancelled')};
+$('back').onclick=()=>{applyRun++;if(scope)apply(scope);else{reset();start(true);$('file').offsetParent?$('file').focus():$('pick').focus()}};
+$('cancel').onclick=()=>{reset();start(true);$('file').offsetParent?$('file').focus():$('pick').focus();say('Cancelled')};
 $('scope').addEventListener('change',e=>{if(e.target.id==='run'){const v=e.target.value;apply({type:'rule',name:scope.name,run:v===''?null:+v}).then(()=>$('run')?.focus())}});
 $('how').onclick=()=>{const h=$('v-help').hidden=!$('v-help').hidden;$('how').setAttribute('aria-expanded',!h);if(!h)$('v-help').scrollIntoView({block:'nearest'})};
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f,f.name);e.target.value=''});
@@ -887,6 +918,17 @@ function setSize(d){const i=SIZES.indexOf(size)+d;if(!(i in SIZES))return say(d>
 try{const s=+localStorage.getItem('textSize');if(SIZES.includes(s))size=s}catch{}setSize(0);
 $('smaller').onclick=()=>setSize(-1);$('larger').onclick=()=>setSize(1);
 }
+</script>
+<script>
+$('pick').onclick=()=>$('file').click();
+$('sample').onclick=()=>{let seq=0;
+const ev=(type,name,o={})=>`<TraceEvent sequence="${seq}" rsname="SampleApp" rsvers="01-01-01"><Sequence>${seq++}</Sequence><DateTime>20260105T101510.000 GMT</DateTime><ThreadName>STANDARD</ThreadName><Interaction>1</Interaction><EventType>${type.split(' ')[0]}</EventType><EventName>${type}</EventName><EventKey>${name}</EventKey><StepNumber>${o.step||''}</StepNumber><StepMethod></StepMethod><PrimaryPageName>pyWorkPage</PrimaryPageName>${o.status?`<mStepStatus>${o.status}</mStepStatus>`:''}${o.el!=null?`<Elapsed>${o.el}</Elapsed>`:''}<PrimaryPageContent><pagedata><ID>DEMO-1</ID><Amount>${o.amt||100}</Amount>${o.err?`<pyErrorMessage>${o.err}</pyErrorMessage>`:''}</pagedata></PrimaryPageContent></TraceEvent>`;
+load(new Blob(['<tracelog>',
+ev('Activity Begin','SubmitOrder'),
+ev('Activity Begin','ApplyDiscount'),ev('Activity End','ApplyDiscount',{amt:90,el:12,status:'Good'}),
+ev('Activity Begin','ChargePayment',{amt:90}),ev('Activity End','ChargePayment',{amt:90,el:340,status:'Fail',err:'Made-up error: payment service timed out'}),
+ev('Activity End','SubmitOrder',{amt:90,el:380,status:'Fail'}),
+'</tracelog>']),'Sample trace (made-up data)')};
 </script>
 </body>
 </html>

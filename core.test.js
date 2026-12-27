@@ -1,6 +1,6 @@
 // Run with: node --test   (Node 20 or later, no packages to install)
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
 const C=new Function(html.match(/<script id="core">([\s\S]*?)<\/script>/)[1]+';return TracerCore')();
 
 let seq=0;
